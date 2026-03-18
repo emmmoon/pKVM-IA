@@ -19,6 +19,9 @@ Completed:
 - local artifact policy documented and large outputs kept out of Git
 - guest-side groundwork started by exporting default SWIOTLB pool metadata via a
   stable kernel helper and a pKVM guest `/proc/pkvm_swiotlb_info` view
+- local crosvm prototype work started in `out/crosvm-src/io_uring/` by adding
+  fixed-buffer registration and `READ_FIXED/WRITE_FIXED` low-level helpers
+  plus narrow tests for single-buffer fixed I/O
 
 Next:
 
@@ -26,6 +29,14 @@ Next:
 - decide whether crosvm will consume this metadata directly or through a small
   collection helper in the benchmark flow
 - begin crosvm-side fixed-buffer plumbing
+
+## Validation Constraints
+
+- The current host is temporarily booted into a non-pKVM kernel.
+- Protected-guest and host-side runtime validation is therefore deferred until
+  after rebooting back into the pKVM host kernel.
+- Current execution focus is limited to source changes, local compile checks,
+  and low-level crosvm prototype work.
 
 ## Current Source-Derived Constraints
 
