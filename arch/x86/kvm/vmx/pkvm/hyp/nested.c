@@ -13,6 +13,7 @@
 #include "ept.h"
 #include "debug.h"
 #include "mem_protect.h"
+#include "trace.h"
 
 /*
  * Not support shadow vmcs & vmfunc;
@@ -1273,6 +1274,7 @@ int handle_invvpid(struct kvm_vcpu *vcpu)
 static bool nested_handle_ept_violation(struct shadow_vcpu_state *shadow_vcpu,
 					u64 l2_gpa, u64 exit_quali)
 {
+	u64 start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 	enum sept_handle_ret ret = pkvm_handle_shadow_ept_violation(shadow_vcpu,
 								    l2_gpa, exit_quali);
 	bool handled = false;
@@ -1296,9 +1298,17 @@ static bool nested_handle_ept_violation(struct shadow_vcpu_state *shadow_vcpu,
 	}
 
 	if (handled && (vmcs_read32(IDT_VECTORING_INFO_FIELD) &
-			VECTORING_INFO_VALID_MASK))
+			VECTORING_INFO_VALID_MASK)) {
 		/* pending interrupt, back to kvm-high to inject */
+		if (start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_INTERRUPT_PENDING,
+						 trace_read_cycles() - start);
 		handled = false;
+	}
+
+	if (start && handled)
+		trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_HANDLED,
+					 trace_read_cycles() - start);
 
 	return handled;
 }
@@ -1330,6 +1340,7 @@ static bool nested_handle_vmcall(struct kvm_vcpu *vcpu)
 	struct pkvm_pgtable *pgstate_pgt = &shadow_vcpu->vm->pgstate_pgt;
 	bool handled = false;
 	int ret = 0;
+	u64 start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 
 	/* All normal guest's vmcall should be handled by KVM. */
 	if (!shadow_vcpu_is_protected(shadow_vcpu))
@@ -1360,6 +1371,9 @@ static bool nested_handle_vmcall(struct kvm_vcpu *vcpu)
 
 	if (handled)
 		vcpu->arch.regs[VCPU_REGS_RAX] = ret;
+
+	if (start)
+		trace_guest_hcall(nr, handled, trace_read_cycles() - start);
 
 	return handled;
 }

@@ -1,0 +1,16 @@
+[global]
+size=1G
+time_based=1
+runtime=60
+ramp_time=10
+group_reporting=1
+ioengine=psync
+direct=0
+numjobs=1
+iodepth=1
+filename=fsync.dat
+
+[fsync4k]
+rw=write
+bs=4k
+fdatasync=1

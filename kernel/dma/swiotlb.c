@@ -37,6 +37,7 @@
 #include <linux/pfn.h>
 #include <linux/rculist.h>
 #include <linux/scatterlist.h>
+#include <linux/sched/clock.h>
 #include <linux/set_memory.h>
 #include <linux/spinlock.h>
 #include <linux/string.h>
@@ -51,6 +52,10 @@
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/swiotlb.h>
+
+#ifdef CONFIG_X86
+#include <asm/pkvm.h>
+#endif
 
 #define SLABS_PER_PAGE (1 << (PAGE_SHIFT - IO_TLB_SHIFT))
 
@@ -865,6 +870,10 @@ static void swiotlb_bounce(struct device *dev, phys_addr_t tlb_addr, size_t size
 	unsigned long pfn = PFN_DOWN(orig_addr);
 	unsigned char *vaddr = mem->vaddr + tlb_addr - mem->start;
 	int tlb_offset;
+#ifdef CONFIG_X86
+	bool profile = pkvm_is_protected_guest();
+	u64 start_ns = 0;
+#endif
 
 	if (orig_addr == INVALID_PHYS_ADDR)
 		return;
@@ -891,6 +900,11 @@ static void swiotlb_bounce(struct device *dev, phys_addr_t tlb_addr, size_t size
 			alloc_size, size);
 		size = alloc_size;
 	}
+
+#ifdef CONFIG_X86
+	if (profile)
+		start_ns = local_clock();
+#endif
 
 	if (PageHighMem(pfn_to_page(pfn))) {
 		unsigned int offset = orig_addr & ~PAGE_MASK;
@@ -919,6 +933,12 @@ static void swiotlb_bounce(struct device *dev, phys_addr_t tlb_addr, size_t size
 	} else {
 		memcpy(phys_to_virt(orig_addr), vaddr, size);
 	}
+
+#ifdef CONFIG_X86
+	if (profile)
+		pkvm_guest_profile_record_swiotlb_bounce(size, dir,
+							 local_clock() - start_ns);
+#endif
 }
 
 static inline phys_addr_t slot_addr(phys_addr_t start, phys_addr_t idx)
@@ -1378,6 +1398,10 @@ phys_addr_t swiotlb_tbl_map_single(struct device *dev, phys_addr_t orig_addr,
 	int index;
 	phys_addr_t tlb_addr;
 	unsigned short pad_slots;
+#ifdef CONFIG_X86
+	bool profile = pkvm_is_protected_guest();
+	u64 start_ns = 0;
+#endif
 
 	if (!mem || !mem->nslabs) {
 		dev_warn_ratelimited(dev,
@@ -1387,6 +1411,11 @@ phys_addr_t swiotlb_tbl_map_single(struct device *dev, phys_addr_t orig_addr,
 
 	if (cc_platform_has(CC_ATTR_MEM_ENCRYPT))
 		pr_warn_once("Memory encryption is active and system is using DMA bounce buffers\n");
+
+#ifdef CONFIG_X86
+	if (profile)
+		start_ns = local_clock();
+#endif
 
 	/*
 	 * The default swiotlb memory pool is allocated with PAGE_SIZE
@@ -1427,6 +1456,8 @@ phys_addr_t swiotlb_tbl_map_single(struct device *dev, phys_addr_t orig_addr,
 	for (i = 0; i < (nr_slots(size) - pad_slots); i++)
 		pool->slots[index + i].orig_addr = slot_addr(orig_addr, i);
 	tlb_addr = slot_addr(pool->start, index) + offset;
+	pkvm_guest_profile_record_swiotlb_map(mapping_size, dir,
+						      profile ? local_clock() - start_ns : 0);
 	/*
 	 * When the device is writing memory, i.e. dir == DMA_FROM_DEVICE, copy
 	 * the original buffer to the TLB buffer before initiating DMA in order
@@ -1536,6 +1567,11 @@ void __swiotlb_tbl_unmap_single(struct device *dev, phys_addr_t tlb_addr,
 		size_t mapping_size, enum dma_data_direction dir,
 		unsigned long attrs, struct io_tlb_pool *pool)
 {
+#ifdef CONFIG_X86
+	bool profile = pkvm_is_protected_guest();
+	u64 start_ns = profile ? local_clock() : 0;
+#endif
+
 	/*
 	 * First, sync the memory before unmapping the entry
 	 */
@@ -1547,6 +1583,9 @@ void __swiotlb_tbl_unmap_single(struct device *dev, phys_addr_t tlb_addr,
 	if (swiotlb_del_transient(dev, tlb_addr, pool))
 		return;
 	swiotlb_release_slots(dev, tlb_addr, pool);
+
+	pkvm_guest_profile_record_swiotlb_unmap(mapping_size, dir,
+						 profile ? local_clock() - start_ns : 0);
 }
 
 void __swiotlb_sync_single_for_device(struct device *dev, phys_addr_t tlb_addr,

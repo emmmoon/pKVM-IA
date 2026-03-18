@@ -5,6 +5,8 @@
 #ifndef _ASM_X86_PKVM_H
 #define _ASM_X86_PKVM_H
 
+#include <linux/dma-direction.h>
+
 #include <asm/kvm_para.h>
 #include <asm/io.h>
 #include <asm/coco.h>
@@ -147,6 +149,15 @@ static inline void pkvm_update_iommu_virtual_caps(u64 *cap, u64 *ecap)
 void pkvm_guest_init_coco(void);
 bool pkvm_is_protected_guest(void);
 int pkvm_set_mem_host_visibility(unsigned long addr, int numpages, bool enc);
+void pkvm_guest_profile_record_swiotlb_map(size_t size,
+					   enum dma_data_direction dir,
+					   u64 delta_ns);
+void pkvm_guest_profile_record_swiotlb_unmap(size_t size,
+					     enum dma_data_direction dir,
+					     u64 delta_ns);
+void pkvm_guest_profile_record_swiotlb_bounce(size_t size,
+					      enum dma_data_direction dir,
+					      u64 delta_ns);
 
 u64 __pkvm_module_call(u64 fn, struct tdx_module_args *out);
 
@@ -156,6 +167,12 @@ static inline void pkvm_guest_init_coco(void) { }
 static inline bool pkvm_is_protected_guest(void) { return false; }
 static inline int
 pkvm_set_mem_host_visibility(unsigned long addr, int numpages, bool enc) { return 0; }
+static inline void pkvm_guest_profile_record_swiotlb_map(
+	size_t size, enum dma_data_direction dir, u64 delta_ns) { }
+static inline void pkvm_guest_profile_record_swiotlb_unmap(
+	size_t size, enum dma_data_direction dir, u64 delta_ns) { }
+static inline void pkvm_guest_profile_record_swiotlb_bounce(
+	size_t size, enum dma_data_direction dir, u64 delta_ns) { }
 
 #endif
 

@@ -58,6 +58,7 @@
 #include <linux/irqbypass.h>
 #include <linux/sched/stat.h>
 #include <linux/sched/isolation.h>
+#include <linux/sched/clock.h>
 #include <linux/mem_encrypt.h>
 #include <linux/entry-kvm.h>
 #include <linux/suspend.h>
@@ -78,6 +79,8 @@
 #include <asm/pvclock.h>
 #include <asm/div64.h>
 #include <asm/irq_remapping.h>
+
+#include "vmx/pkvm/include/pkvm_trace.h"
 #include <asm/mshyperv.h>
 #include <asm/hypervisor.h>
 #include <asm/tlbflush.h>
@@ -10019,12 +10022,65 @@ static int complete_hypercall_exit(struct kvm_vcpu *vcpu)
 	return kvm_skip_emulated_instruction(vcpu);
 }
 
+struct pkvm_host_hcall_wall_profile {
+	atomic64_t ioread_calls;
+	atomic64_t ioread_ns;
+	atomic64_t ioread_errors;
+	atomic64_t iowrite_calls;
+	atomic64_t iowrite_ns;
+	atomic64_t iowrite_errors;
+};
+
+static struct pkvm_host_hcall_wall_profile pkvm_host_hcall_wall_profile;
+
+void pkvm_host_hcall_wall_account(u64 nr, u64 delta_ns, int ret)
+{
+	switch (nr) {
+	case PKVM_GHC_IOREAD:
+		atomic64_inc(&pkvm_host_hcall_wall_profile.ioread_calls);
+		atomic64_add(delta_ns, &pkvm_host_hcall_wall_profile.ioread_ns);
+		if (ret)
+			atomic64_inc(&pkvm_host_hcall_wall_profile.ioread_errors);
+		break;
+	case PKVM_GHC_IOWRITE:
+		atomic64_inc(&pkvm_host_hcall_wall_profile.iowrite_calls);
+		atomic64_add(delta_ns, &pkvm_host_hcall_wall_profile.iowrite_ns);
+		if (ret)
+			atomic64_inc(&pkvm_host_hcall_wall_profile.iowrite_errors);
+		break;
+	default:
+		break;
+	}
+}
+
+void pkvm_host_hcall_wall_snapshot(struct pkvm_host_hcall_wall_profile_dump *dump,
+				     bool reset)
+{
+	if (reset) {
+		dump->ioread_calls = atomic64_xchg(&pkvm_host_hcall_wall_profile.ioread_calls, 0);
+		dump->ioread_ns = atomic64_xchg(&pkvm_host_hcall_wall_profile.ioread_ns, 0);
+		dump->ioread_errors = atomic64_xchg(&pkvm_host_hcall_wall_profile.ioread_errors, 0);
+		dump->iowrite_calls = atomic64_xchg(&pkvm_host_hcall_wall_profile.iowrite_calls, 0);
+		dump->iowrite_ns = atomic64_xchg(&pkvm_host_hcall_wall_profile.iowrite_ns, 0);
+		dump->iowrite_errors = atomic64_xchg(&pkvm_host_hcall_wall_profile.iowrite_errors, 0);
+		return;
+	}
+
+	dump->ioread_calls = atomic64_read(&pkvm_host_hcall_wall_profile.ioread_calls);
+	dump->ioread_ns = atomic64_read(&pkvm_host_hcall_wall_profile.ioread_ns);
+	dump->ioread_errors = atomic64_read(&pkvm_host_hcall_wall_profile.ioread_errors);
+	dump->iowrite_calls = atomic64_read(&pkvm_host_hcall_wall_profile.iowrite_calls);
+	dump->iowrite_ns = atomic64_read(&pkvm_host_hcall_wall_profile.iowrite_ns);
+	dump->iowrite_errors = atomic64_read(&pkvm_host_hcall_wall_profile.iowrite_errors);
+}
+
 static int kvm_pkvm_hypercall(struct kvm_vcpu *vcpu)
 {
 	unsigned long val, nr;
 	int size;
 	gpa_t gpa;
 	int ret;
+	u64 start = local_clock();
 
 	nr = kvm_rax_read(vcpu);
 	gpa = kvm_rbx_read(vcpu);
@@ -10054,6 +10110,7 @@ static int kvm_pkvm_hypercall(struct kvm_vcpu *vcpu)
 	 * the GUEST_RIP to skip the current instruction.
 	 */
 	static_call(kvm_x86_skip_emulated_instruction)(vcpu);
+	pkvm_host_hcall_wall_account(nr, local_clock() - start, ret);
 
 	return ret;
 }

@@ -25,6 +25,7 @@
 #include "debug.h"
 #include "ptdev.h"
 #include "io_emulate.h"
+#include "trace.h"
 
 static struct hyp_pool host_ept_pool;
 static struct pkvm_pgtable host_ept;
@@ -362,15 +363,23 @@ int handle_host_ept_violation(struct kvm_vcpu *vcpu, bool *skip_instruction)
 	u64 prot = pkvm_mkstate(HOST_EPT_DEF_MMIO_PROT, PKVM_PAGE_OWNED);
 	int level;
 	int ret;
+	u64 start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 	*skip_instruction = true;
 
 	if (is_memory) {
+		if (start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_ERROR,
+						 trace_read_cycles() - start);
 		pkvm_err("%s: not handle for memory address 0x%lx\n", __func__, gpa);
 		return -EPERM;
 	}
 
 	ret = try_emul_host_mmio(vcpu, gpa);
 	if (ret != -EINVAL) {
+		if (start)
+			trace_l2_ept_outcome(ret ? PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_ERROR :
+						 PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_MMIO,
+						 trace_read_cycles() - start);
 		return ret;
 	}
 
@@ -379,6 +388,9 @@ int handle_host_ept_violation(struct kvm_vcpu *vcpu, bool *skip_instruction)
 	pkvm_pgtable_lookup(&host_ept, gpa, &hpa, NULL, &level);
 	if (hpa != INVALID_ADDR) {
 		ret = -EAGAIN;
+		if (start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_RETRY,
+						 trace_read_cycles() - start);
 		goto out;
 	}
 
@@ -417,6 +429,11 @@ int handle_host_ept_violation(struct kvm_vcpu *vcpu, bool *skip_instruction)
 	}
 out:
 	pkvm_spin_unlock(&_host_ept_lock);
+
+	if (start && ret != -EAGAIN)
+		trace_l2_ept_outcome(ret ? PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_ERROR :
+					 PKVM_TRACE_L2_EPT_OUTCOME_HOST_EPT_MMIO,
+					 trace_read_cycles() - start);
 
 	if (ret == 0)
 		*skip_instruction = false;
@@ -894,6 +911,7 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 	struct pkvm_pgtable *pgstate_pgt = &vm->pgstate_pgt;
 	unsigned long mapped_hpa;
 	int level;
+	u64 total_start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 
 	/*
 	 * VM will be marked as need_prepopulation when a passthrough device is
@@ -903,9 +921,14 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 	 */
 	if (vm->need_prepopulation) {
 		unsigned long size;
+		u64 populate_start = total_start ? trace_read_cycles() : 0;
 
-		if (populate_pgstate_pgt(pgstate_pgt))
+		if (populate_pgstate_pgt(pgstate_pgt)) {
+			if (populate_start)
+				trace_l2_ept_stage(PKVM_TRACE_L2_EPT_POPULATE_PGSTATE,
+						       trace_read_cycles() - populate_start);
 			return false;
+		}
 		/*
 		 * Explicitly flush TLB of the host EPT after populating the page
 		 * state pgt.
@@ -921,6 +944,10 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 		pkvm_iommu_flush_iotlb(&host_ept, 0, size);
 
 		vm->need_prepopulation = false;
+
+		if (populate_start)
+			trace_l2_ept_stage(PKVM_TRACE_L2_EPT_POPULATE_PGSTATE,
+					       trace_read_cycles() - populate_start);
 	}
 
 	/*
@@ -932,6 +959,7 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 	if ((pgstate_pgt->pgt_ops->pgt_level_to_size(level) < size) ||
 	    mapped_hpa == INVALID_ADDR) {
 		u64 prot;
+		u64 map_start = total_start ? trace_read_cycles() : 0;
 		/*
 		 * Page state pgt doesn't have mapping yet, or it has mapping
 		 * but with a smaller size, so try to map with the desired size
@@ -949,10 +977,17 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 
 		if (pkvm_pgtable_map(pgstate_pgt, gpa, hpa, size,
 				     0, prot, pkvm_pgstate_pgt_map_leaf)) {
+			if (map_start)
+				trace_l2_ept_stage(PKVM_TRACE_L2_EPT_PGSTATE_MAP,
+						       trace_read_cycles() - map_start);
 			pkvm_err("%s: pgstate_pgt map gpa 0x%llx hpa 0x%lx size 0x%lx failed\n",
 				 __func__, gpa, hpa, size);
 			return false;
 		}
+
+		if (map_start)
+			trace_l2_ept_stage(PKVM_TRACE_L2_EPT_PGSTATE_MAP,
+					       trace_read_cycles() - map_start);
 	} else if (mapped_hpa != hpa) {
 		/*
 		 * Page state pgt has mapping already, so check if the mapped
@@ -963,6 +998,10 @@ static bool allow_shadow_ept_mapping(struct pkvm_shadow_vm *vm,
 			 mapped_hpa, hpa, gpa);
 		return false;
 	}
+
+	if (total_start)
+		trace_l2_ept_stage(PKVM_TRACE_L2_EPT_ALLOW_MAP,
+				       trace_read_cycles() - total_start);
 
 	return true;
 }
@@ -979,17 +1018,26 @@ pkvm_handle_shadow_ept_violation(struct shadow_vcpu_state *shadow_vcpu, u64 l2_g
 	unsigned long phys;
 	int level;
 	u64 gprot, rsvd_chk_gprot;
+	u64 total_start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 
 	pkvm_spin_lock(&vm->lock);
 
 	pkvm_pgtable_lookup(vept, l2_gpa, &phys, &gprot, &level);
-	if (phys == INVALID_ADDR)
+	if (phys == INVALID_ADDR) {
+		if (total_start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_VEPT_MISS,
+						 trace_read_cycles() - total_start);
 		/* Geust EPT not valid, back to kvm-high */
 		goto out;
+	}
 
-	if (is_access_violation(gprot, exit_quali))
+	if (is_access_violation(gprot, exit_quali)) {
+		if (total_start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_ACCESS_VIOLATION,
+						 trace_read_cycles() - total_start);
 		/* Guest EPT error, refuse to handle in shadow ept */
 		goto out;
+	}
 
 	rsvd_chk_gprot = gprot;
 	/* is_rsvd_spte() need based on PAGE_SIZE bit */
@@ -997,6 +1045,9 @@ pkvm_handle_shadow_ept_violation(struct shadow_vcpu_state *shadow_vcpu, u64 l2_g
 		pgt_ops->pgt_entry_mkhuge(&rsvd_chk_gprot);
 
 	if (is_rsvd_spte(&ept_zero_check, rsvd_chk_gprot, level)) {
+		if (total_start)
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_RSVD_MISCONFIG,
+						 trace_read_cycles() - total_start);
 		ret = PKVM_INJECT_EPT_MISC;
 	} else {
 		unsigned long level_size = pgt_ops->pgt_level_to_size(level);
@@ -1009,12 +1060,28 @@ pkvm_handle_shadow_ept_violation(struct shadow_vcpu_state *shadow_vcpu, u64 l2_g
 		 */
 		u64 prot = (gprot & EPT_PROT_MASK) | EPT_PROT_DEF;
 
-		if (allow_shadow_ept_mapping(vm, gpa, hpa, level_size) &&
-		    !pkvm_pgtable_map(sept, gpa, hpa, level_size, 0, prot, NULL))
-			ret = PKVM_HANDLED;
+		if (allow_shadow_ept_mapping(vm, gpa, hpa, level_size)) {
+			u64 sept_start = total_start ? trace_read_cycles() : 0;
+
+			if (!pkvm_pgtable_map(sept, gpa, hpa, level_size, 0, prot, NULL))
+				ret = PKVM_HANDLED;
+			else if (total_start)
+				trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_SEPT_MAP_FAILED,
+							 trace_read_cycles() - total_start);
+
+			if (sept_start)
+				trace_l2_ept_stage(PKVM_TRACE_L2_EPT_SEPT_MAP,
+					       trace_read_cycles() - sept_start);
+		} else if (total_start) {
+			trace_l2_ept_outcome(PKVM_TRACE_L2_EPT_OUTCOME_ALLOW_MAP_FAILED,
+						 trace_read_cycles() - total_start);
+		}
 	}
 out:
 	pkvm_spin_unlock(&vm->lock);
+	if (total_start)
+		trace_l2_ept_stage(PKVM_TRACE_L2_EPT_TOTAL,
+				       trace_read_cycles() - total_start);
 	return ret;
 }
 

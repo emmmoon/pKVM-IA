@@ -82,12 +82,14 @@ static unsigned long handle_vmcall(struct kvm_vcpu *vcpu)
 {
 	u64 nr, a0, a1, a2, a3;
 	unsigned long ret = 0;
+	u64 start;
 
 	nr = vcpu->arch.regs[VCPU_REGS_RAX];
 	a0 = vcpu->arch.regs[VCPU_REGS_RBX];
 	a1 = vcpu->arch.regs[VCPU_REGS_RCX];
 	a2 = vcpu->arch.regs[VCPU_REGS_RDX];
 	a3 = vcpu->arch.regs[VCPU_REGS_RSI];
+	start = trace_vmexit_enabled() ? trace_read_cycles() : 0;
 
 	switch (nr) {
 	case PKVM_HC_SET_VMEXIT_TRACE:
@@ -132,6 +134,9 @@ static unsigned long handle_vmcall(struct kvm_vcpu *vcpu)
 	default:
 		ret = -EINVAL;
 	}
+
+	if (start)
+		trace_host_hcall(nr, trace_read_cycles() - start);
 
 	return ret;
 }
