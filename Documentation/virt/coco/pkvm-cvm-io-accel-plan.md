@@ -8,6 +8,25 @@ Evaluate and prototype a virtio-blk acceleration path for pKVM/CVM by allowing
 host-side `io_uring` to reuse registered buffers for guest I/O traffic without
 breaking the current protected-memory model.
 
+## Implementation Status
+
+Current branch: `dev-cvm-io-accel`
+
+Completed:
+
+- repository split into a profiling snapshot branch and a clean development
+  branch
+- local artifact policy documented and large outputs kept out of Git
+- guest-side groundwork started by exporting default SWIOTLB pool metadata via a
+  stable kernel helper and a pKVM guest `/proc/pkvm_swiotlb_info` view
+
+Next:
+
+- validate the guest-side metadata path in a protected guest build
+- decide whether crosvm will consume this metadata directly or through a small
+  collection helper in the benchmark flow
+- begin crosvm-side fixed-buffer plumbing
+
 ## Current Source-Derived Constraints
 
 - pKVM guest forces restricted memory access and SWIOTLB-backed DMA.

@@ -5,6 +5,9 @@
 
 #include <linux/cpufeature.h>
 #include <linux/kvm_para.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
+#include <linux/swiotlb.h>
 #include <asm/coco.h>
 #include <asm/vmx.h>
 #include <asm/pkvm.h>
@@ -14,6 +17,31 @@
 #include <asm/virt_exception.h>
 
 static bool pkvm_guest_detected;
+
+static int pkvm_swiotlb_info_show(struct seq_file *m, void *v)
+{
+	struct swiotlb_default_mem_info info;
+
+	seq_printf(m, "protected_guest %u\n", pkvm_is_protected_guest());
+
+	if (!pkvm_is_protected_guest() || !swiotlb_get_default_mem_info(&info)) {
+		seq_puts(m, "available 0\n");
+		return 0;
+	}
+
+	seq_puts(m, "available 1\n");
+	seq_printf(m, "start 0x%pa\n", &info.start);
+	seq_printf(m, "end 0x%pa\n", &info.end);
+	seq_printf(m, "bytes %zu\n", info.bytes);
+	seq_printf(m, "slot_size %zu\n", info.slot_size);
+	seq_printf(m, "nslabs %lu\n", info.nslabs);
+	seq_printf(m, "segsize %u\n", info.segsize);
+	seq_printf(m, "nareas %u\n", info.nareas);
+	seq_printf(m, "area_nslabs %u\n", info.area_nslabs);
+	seq_printf(m, "late_alloc %u\n", info.late_alloc ? 1 : 0);
+
+	return 0;
+}
 
 bool pkvm_is_protected_guest(void)
 {
@@ -111,3 +139,16 @@ __init void pkvm_guest_init_coco(void)
 	ve_x86_ops.handle_virt_exception = pkvm_handle_virt_exception;
 	ve_x86_ops.get_ve_info = pkvm_get_ve_info;
 }
+
+static int __init pkvm_guest_init_procfs(void)
+{
+	if (!pkvm_is_protected_guest())
+		return 0;
+
+	if (!proc_create_single("pkvm_swiotlb_info", 0444, NULL,
+				pkvm_swiotlb_info_show))
+		pr_warn("failed to create /proc/pkvm_swiotlb_info\n");
+
+	return 0;
+}
+device_initcall(pkvm_guest_init_procfs);

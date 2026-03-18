@@ -1660,6 +1660,28 @@ phys_addr_t default_swiotlb_limit(void)
 #endif
 }
 
+bool swiotlb_get_default_mem_info(struct swiotlb_default_mem_info *info)
+{
+	struct io_tlb_pool *pool;
+
+	if (!info || !io_tlb_default_mem.nslabs)
+		return false;
+
+	pool = &io_tlb_default_mem.defpool;
+
+	info->start = pool->start;
+	info->end = pool->end;
+	info->bytes = pool->end - pool->start;
+	info->slot_size = IO_TLB_SIZE;
+	info->nslabs = pool->nslabs;
+	info->segsize = IO_TLB_SEGSIZE;
+	info->nareas = pool->nareas;
+	info->area_nslabs = pool->area_nslabs;
+	info->late_alloc = pool->late_alloc;
+
+	return true;
+}
+
 #ifdef CONFIG_DEBUG_FS
 #ifdef CONFIG_SWIOTLB_DYNAMIC
 static unsigned long mem_transient_used(struct io_tlb_mem *mem)

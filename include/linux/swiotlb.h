@@ -14,6 +14,18 @@ struct device;
 struct page;
 struct scatterlist;
 
+struct swiotlb_default_mem_info {
+	phys_addr_t start;
+	phys_addr_t end;
+	size_t bytes;
+	size_t slot_size;
+	unsigned long nslabs;
+	unsigned int segsize;
+	unsigned int nareas;
+	unsigned int area_nslabs;
+	bool late_alloc;
+};
+
 #define SWIOTLB_VERBOSE	(1 << 0) /* verbose initialization */
 #define SWIOTLB_FORCE	(1 << 1) /* force bounce buffering */
 #define SWIOTLB_ANY	(1 << 2) /* allow any memory for the buffer */
@@ -185,6 +197,7 @@ bool is_swiotlb_active(struct device *dev);
 void __init swiotlb_adjust_size(unsigned long size);
 phys_addr_t default_swiotlb_base(void);
 phys_addr_t default_swiotlb_limit(void);
+bool swiotlb_get_default_mem_info(struct swiotlb_default_mem_info *info);
 #else
 static inline void swiotlb_init(bool addressing_limited, unsigned int flags)
 {
@@ -212,6 +225,11 @@ static inline size_t swiotlb_max_mapping_size(struct device *dev)
 }
 
 static inline bool is_swiotlb_allocated(void)
+{
+	return false;
+}
+
+static inline bool swiotlb_get_default_mem_info(struct swiotlb_default_mem_info *info)
 {
 	return false;
 }
