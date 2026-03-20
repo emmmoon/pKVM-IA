@@ -30,8 +30,8 @@ static int pkvm_swiotlb_info_show(struct seq_file *m, void *v)
 	}
 
 	seq_puts(m, "available 1\n");
-	seq_printf(m, "start 0x%pa\n", &info.start);
-	seq_printf(m, "end 0x%pa\n", &info.end);
+	seq_printf(m, "start %pa\n", &info.start);
+	seq_printf(m, "end %pa\n", &info.end);
 	seq_printf(m, "bytes %zu\n", info.bytes);
 	seq_printf(m, "slot_size %zu\n", info.slot_size);
 	seq_printf(m, "nslabs %lu\n", info.nslabs);

@@ -1,0 +1,31 @@
+dir	rep	scheme	job	read_bw_kib	read_iops	backend_read_avg_ns	execute_avg_ns	chain_avg_ns	hits	misses	hit_rate_pct	guest_range_misses
+out/results/phase0-fio/phase0-fio-20260320T084350Z-strict-r1-baseline-randread-4k	1	baseline	randread-4k	61120	15278.981401	62920	63010	64588				
+out/results/phase0-fio/phase0-fio-20260320T084517Z-strict-r1-uring-only-randread-4k	1	uring-only	randread-4k	364228	91056.149064	479090	479210	480399				
+out/results/phase0-fio/phase0-fio-20260320T084643Z-strict-r1-register-randread-4k	1	register	randread-4k	383223	95804.936584	453882	453981	454985	6812101	637791	91	637791
+out/results/phase0-fio/phase0-fio-20260320T084811Z-strict-r1-baseline-read-128k	1	baseline	read-128k	851413	6650.631519	148232	148990	152126				
+out/results/phase0-fio/phase0-fio-20260320T084938Z-strict-r1-uring-only-read-128k	1	uring-only	read-128k	1890396	14767.689898	984518	984815	987830				
+out/results/phase0-fio/phase0-fio-20260320T085104Z-strict-r1-register-read-128k	1	register	read-128k	1917849	14982.151785	1009403	1009696	1012704	731469	2210767	24	2210767
+out/results/phase0-fio/phase0-fio-20260320T085233Z-strict-r2-baseline-randread-4k	2	baseline	randread-4k	58044	14510.007499	66333	66424	68021				
+out/results/phase0-fio/phase0-fio-20260320T085402Z-strict-r2-uring-only-randread-4k	2	uring-only	randread-4k	374382	93594.640089	463944	464045	465077				
+out/results/phase0-fio/phase0-fio-20260320T085527Z-strict-r2-register-randread-4k	2	register	randread-4k	360675	90167.730538	484337	484479	485831	6406282	594970	91	594970
+out/results/phase0-fio/phase0-fio-20260320T085657Z-strict-r2-baseline-read-128k	2	baseline	read-128k	832384	6501.974638	150069	150357	152756				
+out/results/phase0-fio/phase0-fio-20260320T085824Z-strict-r2-uring-only-read-128k	2	uring-only	read-128k	2041523	15948.370969	1117880	1118191	1121318				
+out/results/phase0-fio/phase0-fio-20260320T085949Z-strict-r2-register-read-128k	2	register	read-128k	1916570	14972.169914	1046897	1047188	1050218	744897	2198495	25	2198495
+out/results/phase0-fio/phase0-fio-20260320T090120Z-strict-r3-baseline-randread-4k	3	baseline	randread-4k	57992	14497.208566	66299	66405	67973				
+out/results/phase0-fio/phase0-fio-20260320T090246Z-strict-r3-uring-only-randread-4k	3	uring-only	randread-4k	346918	86728.471192	489626	489768	491162				
+out/results/phase0-fio/phase0-fio-20260320T090412Z-strict-r3-register-randread-4k	3	register	randread-4k	378375	94592.703698	461463	461573	462603	6739251	630000	91	630000
+out/results/phase0-fio/phase0-fio-20260320T090542Z-strict-r3-baseline-read-128k	3	baseline	read-128k	826821	6458.506916	151882	152705	155825				
+out/results/phase0-fio/phase0-fio-20260320T090708Z-strict-r3-uring-only-read-128k	3	uring-only	read-128k	1901924	14857.752300	987438	987732	990694				
+out/results/phase0-fio/phase0-fio-20260320T090834Z-strict-r3-register-read-128k	3	register	read-128k	1942566	15175.265807	1141023	1141290	1144306	793606	2120114	27	2120114
+out/results/phase0-fio/phase0-fio-20260320T091003Z-strict-r4-baseline-randread-4k	4	baseline	randread-4k	57519	14378.741417	66995	67082	68670				
+out/results/phase0-fio/phase0-fio-20260320T091130Z-strict-r4-uring-only-randread-4k	4	uring-only	randread-4k	355395	88847.835869	482096	482223	483448				
+out/results/phase0-fio/phase0-fio-20260320T091256Z-strict-r4-register-randread-4k	4	register	randread-4k	378673	94667.438876	467495	467612	468713	6702000	638175	91	638175
+out/results/phase0-fio/phase0-fio-20260320T091424Z-strict-r4-baseline-read-128k	4	baseline	read-128k	852228	6657.000967	160352	161002	164065				
+out/results/phase0-fio/phase0-fio-20260320T091551Z-strict-r4-uring-only-read-128k	4	uring-only	read-128k	1912248	14938.407186	974787	975083	978033				
+out/results/phase0-fio/phase0-fio-20260320T091717Z-strict-r4-register-read-128k	4	register	read-128k	1924522	15034.279905	1101255	1101535	1104582	765043	2140838	26	2140838
+out/results/phase0-fio/phase0-fio-20260320T091846Z-strict-r5-baseline-randread-4k	5	baseline	randread-4k	58322	14579.685026	66197	66297	67847				
+out/results/phase0-fio/phase0-fio-20260320T092014Z-strict-r5-uring-only-randread-4k	5	uring-only	randread-4k	356970	89241.562641	471632	471755	472947				
+out/results/phase0-fio/phase0-fio-20260320T092140Z-strict-r5-register-randread-4k	5	register	randread-4k	378835	94707.888202	468864	468979	470098	6651621	625497	91	625497
+out/results/phase0-fio/phase0-fio-20260320T092309Z-strict-r5-baseline-read-128k	5	baseline	read-128k	831445	6494.634406	155115	155601	158434				
+out/results/phase0-fio/phase0-fio-20260320T092436Z-strict-r5-uring-only-read-128k	5	uring-only	read-128k	1918609	14988.101388	973644	973945	976954				
+out/results/phase0-fio/phase0-fio-20260320T092601Z-strict-r5-register-read-128k	5	register	read-128k	1905328	14884.328234	1022280	1022570	1025549	723028	2189573	24	2189573
