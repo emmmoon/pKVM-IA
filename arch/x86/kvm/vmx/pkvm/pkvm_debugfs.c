@@ -3,10 +3,25 @@
  * Copyright (C) 2022 Intel Corporation
  */
 #include <linux/debugfs.h>
+#include <linux/atomic.h>
 #include <asm/vmx.h>
 #include <asm/kvm_para.h>
 #include <pkvm_trace.h>
 #include <pkvm_debugfs.h>
+
+static atomic64_t pkvm_fast_mmio_iowrite_total = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_iowrite_fast = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_iowrite_fallback = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_iowrite_kernel = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_iowrite_userspace = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_notify_hcall_total = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_notify_hcall_fast = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_notify_hcall_fallback = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_notify_hcall_kernel = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_notify_hcall_userspace = ATOMIC64_INIT(0);
+static atomic64_t pkvm_fast_mmio_ioread_total = ATOMIC64_INIT(0);
+static bool pkvm_fast_mmio_notify_enable;
+static bool pkvm_fast_mmio_notify_stats_enable;
 
 static void set_vmexit_trace_func(void *data)
 {
@@ -159,6 +174,139 @@ static int dump_vmexit_trace(void *data, u64 *val)
 }
 DEFINE_SIMPLE_ATTRIBUTE(dump_vmexit_trace_fops, dump_vmexit_trace, NULL, "%llu\n");
 
+bool pkvm_fast_mmio_notify_enabled(void)
+{
+	return READ_ONCE(pkvm_fast_mmio_notify_enable);
+}
+
+bool pkvm_fast_mmio_notify_stats_enabled(void)
+{
+	return READ_ONCE(pkvm_fast_mmio_notify_stats_enable);
+}
+
+void pkvm_fast_mmio_notify_account_iowrite(bool fast_hit, bool userspace_exit)
+{
+	if (!pkvm_fast_mmio_notify_stats_enabled())
+		return;
+
+	atomic64_inc(&pkvm_fast_mmio_iowrite_total);
+	if (fast_hit)
+		atomic64_inc(&pkvm_fast_mmio_iowrite_fast);
+	else
+		atomic64_inc(&pkvm_fast_mmio_iowrite_fallback);
+
+	if (userspace_exit)
+		atomic64_inc(&pkvm_fast_mmio_iowrite_userspace);
+	else
+		atomic64_inc(&pkvm_fast_mmio_iowrite_kernel);
+}
+
+void pkvm_fast_mmio_notify_account_ioread(void)
+{
+	if (!pkvm_fast_mmio_notify_stats_enabled())
+		return;
+
+	atomic64_inc(&pkvm_fast_mmio_ioread_total);
+}
+
+void pkvm_fast_mmio_notify_account_notify_hcall(bool fast_hit, bool userspace_exit)
+{
+	if (!pkvm_fast_mmio_notify_stats_enabled())
+		return;
+
+	atomic64_inc(&pkvm_fast_mmio_notify_hcall_total);
+	if (fast_hit)
+		atomic64_inc(&pkvm_fast_mmio_notify_hcall_fast);
+	else
+		atomic64_inc(&pkvm_fast_mmio_notify_hcall_fallback);
+
+	if (userspace_exit)
+		atomic64_inc(&pkvm_fast_mmio_notify_hcall_userspace);
+	else
+		atomic64_inc(&pkvm_fast_mmio_notify_hcall_kernel);
+}
+
+static int set_fast_mmio_notify(void *data, u64 val)
+{
+	WRITE_ONCE(pkvm_fast_mmio_notify_enable, !!val);
+	atomic64_set(&pkvm_fast_mmio_iowrite_total, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_fast, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_fallback, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_kernel, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_userspace, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_total, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_fast, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_fallback, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_kernel, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_userspace, 0);
+	atomic64_set(&pkvm_fast_mmio_ioread_total, 0);
+	return 0;
+}
+DEFINE_SIMPLE_ATTRIBUTE(set_fast_mmio_notify_fops, NULL, set_fast_mmio_notify, "%llu\n");
+
+static int set_fast_mmio_notify_stats(void *data, u64 val)
+{
+	WRITE_ONCE(pkvm_fast_mmio_notify_stats_enable, !!val);
+	atomic64_set(&pkvm_fast_mmio_iowrite_total, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_fast, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_fallback, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_kernel, 0);
+	atomic64_set(&pkvm_fast_mmio_iowrite_userspace, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_total, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_fast, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_fallback, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_kernel, 0);
+	atomic64_set(&pkvm_fast_mmio_notify_hcall_userspace, 0);
+	atomic64_set(&pkvm_fast_mmio_ioread_total, 0);
+	return 0;
+}
+DEFINE_SIMPLE_ATTRIBUTE(set_fast_mmio_notify_stats_fops, NULL,
+			set_fast_mmio_notify_stats, "%llu\n");
+
+static ssize_t dump_fast_mmio_notify_read(struct file *file, char __user *user_buf,
+					  size_t count, loff_t *ppos)
+{
+	char buf[256];
+	int len;
+	u64 total = atomic64_read(&pkvm_fast_mmio_iowrite_total);
+	u64 fast = atomic64_read(&pkvm_fast_mmio_iowrite_fast);
+	u64 fallback = atomic64_read(&pkvm_fast_mmio_iowrite_fallback);
+	u64 kernel = atomic64_read(&pkvm_fast_mmio_iowrite_kernel);
+	u64 userspace = atomic64_read(&pkvm_fast_mmio_iowrite_userspace);
+	u64 notify_total = atomic64_read(&pkvm_fast_mmio_notify_hcall_total);
+	u64 notify_fast = atomic64_read(&pkvm_fast_mmio_notify_hcall_fast);
+	u64 notify_fallback = atomic64_read(&pkvm_fast_mmio_notify_hcall_fallback);
+	u64 notify_kernel = atomic64_read(&pkvm_fast_mmio_notify_hcall_kernel);
+	u64 notify_userspace = atomic64_read(&pkvm_fast_mmio_notify_hcall_userspace);
+	u64 ioread = atomic64_read(&pkvm_fast_mmio_ioread_total);
+
+	len = scnprintf(buf, sizeof(buf),
+			"enabled %u\n"
+			"iowrite_total %llu\n"
+			"iowrite_fast %llu\n"
+			"iowrite_fallback %llu\n"
+			"iowrite_kernel %llu\n"
+			"iowrite_userspace %llu\n"
+			"notify_hcall_total %llu\n"
+			"notify_hcall_fast %llu\n"
+			"notify_hcall_fallback %llu\n"
+			"notify_hcall_kernel %llu\n"
+			"notify_hcall_userspace %llu\n"
+			"ioread_total %llu\n",
+			pkvm_fast_mmio_notify_enabled() ? 1 : 0,
+			total, fast, fallback, kernel, userspace,
+			notify_total, notify_fast, notify_fallback,
+			notify_kernel, notify_userspace, ioread);
+
+	return simple_read_from_buffer(user_buf, count, ppos, buf, len);
+}
+
+static const struct file_operations dump_fast_mmio_notify_fops = {
+		.owner = THIS_MODULE,
+		.read = dump_fast_mmio_notify_read,
+		.llseek = default_llseek,
+	};
+
 struct debugfs_item {
 	const char *name;
 	umode_t mode;
@@ -169,6 +317,9 @@ struct debugfs_item {
 struct debugfs_item debugfs_files[] = {
 	{ "set_vmexit_trace", 0222, &set_vmexit_trace_fops},
 	{ "dump_vmexit_trace", 0444, &dump_vmexit_trace_fops},
+	{ "set_fast_mmio_notify", 0222, &set_fast_mmio_notify_fops},
+	{ "set_fast_mmio_notify_stats", 0222, &set_fast_mmio_notify_stats_fops},
+	{ "dump_fast_mmio_notify", 0444, &dump_fast_mmio_notify_fops},
 	{ NULL }
 };
 

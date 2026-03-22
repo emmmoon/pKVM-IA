@@ -1,0 +1,16 @@
+[global]
+size=1G
+time_based=1
+runtime=60
+ramp_time=10
+group_reporting=1
+invalidate=1
+ioengine=io_uring
+direct=1
+numjobs=1
+iodepth=1
+filename=fio.dat
+
+[read64k_qd1_1g]
+rw=read
+bs=64k

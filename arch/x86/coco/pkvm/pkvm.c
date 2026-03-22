@@ -16,6 +16,8 @@
 #include <asm/pgtable.h>
 #include <asm/virt_exception.h>
 
+#ifdef CONFIG_PKVM_GUEST
+
 static bool pkvm_guest_detected;
 
 static int pkvm_swiotlb_info_show(struct seq_file *m, void *v)
@@ -103,6 +105,23 @@ static bool mmio_read(int size, unsigned long addr, unsigned long *val)
 	return true;
 }
 
+bool pkvm_guest_virtio_notify(unsigned long addr, int size, unsigned long val)
+{
+	if (!pkvm_is_protected_guest())
+		return false;
+
+	switch (size) {
+	case 2:
+	case 4:
+		break;
+	default:
+		return false;
+	}
+
+	kvm_hypercall3(PKVM_GHC_VIRTIO_NOTIFY, addr, size, val);
+	return true;
+}
+
 static int virt_exception_kernel(struct pt_regs *regs, struct ve_info *ve)
 {
 	switch (ve->exit_reason) {
@@ -152,3 +171,5 @@ static int __init pkvm_guest_init_procfs(void)
 	return 0;
 }
 device_initcall(pkvm_guest_init_procfs);
+
+#endif /* CONFIG_PKVM_GUEST */

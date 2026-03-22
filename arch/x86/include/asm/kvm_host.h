@@ -948,6 +948,8 @@ struct kvm_vcpu_arch {
 	unsigned mmio_access;
 	gfn_t mmio_gfn;
 	u64 mmio_gen;
+	int pkvm_virtio_notify_fast_cookie;
+	int pkvm_virtio_notify_mmio_cookie;
 
 	struct kvm_pmu pmu;
 

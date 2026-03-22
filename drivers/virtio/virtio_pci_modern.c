@@ -15,11 +15,18 @@
  */
 
 #include <linux/delay.h>
+#include <linux/pkvm_guest.h>
+#include <linux/slab.h>
 #define VIRTIO_PCI_NO_LEGACY
 #define VIRTIO_RING_NO_LEGACY
 #include "virtio_pci_common.h"
 
 #define VIRTIO_AVQ_SGS_MAX	4
+
+struct vp_notify_info {
+	void __iomem *addr;
+	resource_size_t pa;
+};
 
 static u64 vp_get_features(struct virtio_device *vdev)
 {
@@ -554,12 +561,38 @@ static u16 vp_config_vector(struct virtio_pci_device *vp_dev, u16 vector)
 	return vp_modern_config_vector(&vp_dev->mdev, vector);
 }
 
+static bool vp_notify_modern(struct virtqueue *vq)
+{
+	struct vp_notify_info *info = vq->priv;
+
+	iowrite16(vq->index, info->addr);
+	return true;
+}
+
+static bool vp_notify_modern_pkvm(struct virtqueue *vq)
+{
+	struct vp_notify_info *info = vq->priv;
+
+	pkvm_guest_virtio_notify(info->pa, sizeof(u16), vq->index);
+	return true;
+}
+
 static bool vp_notify_with_data(struct virtqueue *vq)
 {
+	struct vp_notify_info *info = vq->priv;
 	u32 data = vring_notification_data(vq);
 
-	iowrite32(data, (void __iomem *)vq->priv);
+	iowrite32(data, info->addr);
 
+	return true;
+}
+
+static bool vp_notify_with_data_pkvm(struct virtqueue *vq)
+{
+	struct vp_notify_info *info = vq->priv;
+	u32 data = vring_notification_data(vq);
+
+	pkvm_guest_virtio_notify(info->pa, sizeof(data), data);
 	return true;
 }
 
@@ -573,6 +606,7 @@ static struct virtqueue *setup_vq(struct virtio_pci_device *vp_dev,
 {
 
 	struct virtio_pci_modern_device *mdev = &vp_dev->mdev;
+	struct vp_notify_info *notify_info;
 	bool (*notify)(struct virtqueue *vq);
 	struct virtqueue *vq;
 	bool is_avq;
@@ -580,9 +614,11 @@ static struct virtqueue *setup_vq(struct virtio_pci_device *vp_dev,
 	int err;
 
 	if (__virtio_test_bit(&vp_dev->vdev, VIRTIO_F_NOTIFICATION_DATA))
-		notify = vp_notify_with_data;
+		notify = pkvm_is_protected_guest() ? vp_notify_with_data_pkvm :
+						     vp_notify_with_data;
 	else
-		notify = vp_notify;
+		notify = pkvm_is_protected_guest() ? vp_notify_modern_pkvm :
+						     vp_notify_modern;
 
 	is_avq = vp_is_avq(&vp_dev->vdev, index);
 	if (index >= vp_modern_get_num_queues(mdev) && !is_avq)
@@ -609,12 +645,20 @@ static struct virtqueue *setup_vq(struct virtio_pci_device *vp_dev,
 	if (err)
 		goto err;
 
-	vq->priv = (void __force *)vp_modern_map_vq_notify(mdev, index, NULL);
-	if (!vq->priv) {
+	notify_info = kzalloc(sizeof(*notify_info), GFP_KERNEL);
+	if (!notify_info) {
 		err = -ENOMEM;
 		goto err;
 	}
 
+	notify_info->addr = vp_modern_map_vq_notify(mdev, index, &notify_info->pa);
+	if (!notify_info->addr) {
+		kfree(notify_info);
+		err = -ENOMEM;
+		goto err;
+	}
+
+	vq->priv = notify_info;
 	return vq;
 
 err:
@@ -648,13 +692,15 @@ static void del_vq(struct virtio_pci_vq_info *info)
 	struct virtqueue *vq = info->vq;
 	struct virtio_pci_device *vp_dev = to_vp_device(vq->vdev);
 	struct virtio_pci_modern_device *mdev = &vp_dev->mdev;
+	struct vp_notify_info *notify_info = vq->priv;
 
 	if (vp_dev->msix_enabled)
 		vp_modern_queue_vector(mdev, vq->index,
 				       VIRTIO_MSI_NO_VECTOR);
 
-	if (!mdev->notify_base)
-		pci_iounmap(mdev->pci_dev, (void __force __iomem *)vq->priv);
+	if (notify_info && !mdev->notify_base)
+		pci_iounmap(mdev->pci_dev, notify_info->addr);
+	kfree(notify_info);
 
 	vring_del_virtqueue(vq);
 }

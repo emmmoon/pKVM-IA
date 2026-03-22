@@ -147,6 +147,7 @@ static inline void pkvm_update_iommu_virtual_caps(u64 *cap, u64 *ecap)
 void pkvm_guest_init_coco(void);
 bool pkvm_is_protected_guest(void);
 int pkvm_set_mem_host_visibility(unsigned long addr, int numpages, bool enc);
+bool pkvm_guest_virtio_notify(unsigned long addr, int size, unsigned long val);
 
 u64 __pkvm_module_call(u64 fn, struct tdx_module_args *out);
 
@@ -156,6 +157,8 @@ static inline void pkvm_guest_init_coco(void) { }
 static inline bool pkvm_is_protected_guest(void) { return false; }
 static inline int
 pkvm_set_mem_host_visibility(unsigned long addr, int numpages, bool enc) { return 0; }
+static inline bool
+pkvm_guest_virtio_notify(unsigned long addr, int size, unsigned long val) { return false; }
 
 #endif
 

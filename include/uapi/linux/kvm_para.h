@@ -41,6 +41,7 @@
 #define PKVM_GHC_IOREAD			PKVM_GHC_NUM(3)
 #define PKVM_GHC_IOWRITE		PKVM_GHC_NUM(4)
 #define PKVM_GHC_GET_VE_INFO		PKVM_GHC_NUM(5)
+#define PKVM_GHC_VIRTIO_NOTIFY		PKVM_GHC_NUM(6)
 
 /*
  * hypercalls use architecture specific

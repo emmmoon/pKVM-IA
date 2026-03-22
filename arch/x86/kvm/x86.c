@@ -34,6 +34,18 @@
 #include "xen.h"
 #include "smm.h"
 
+#ifdef CONFIG_PKVM_INTEL
+bool pkvm_fast_mmio_notify_enabled(void);
+void pkvm_fast_mmio_notify_account_iowrite(bool fast_hit, bool userspace_exit);
+void pkvm_fast_mmio_notify_account_ioread(void);
+void pkvm_fast_mmio_notify_account_notify_hcall(bool fast_hit, bool userspace_exit);
+#else
+static inline bool pkvm_fast_mmio_notify_enabled(void) { return false; }
+static inline void pkvm_fast_mmio_notify_account_iowrite(bool fast_hit, bool userspace_exit) { }
+static inline void pkvm_fast_mmio_notify_account_ioread(void) { }
+static inline void pkvm_fast_mmio_notify_account_notify_hcall(bool fast_hit, bool userspace_exit) { }
+#endif
+
 #include <linux/clocksource.h>
 #include <linux/interrupt.h>
 #include <linux/kvm.h>
@@ -10019,6 +10031,20 @@ static int complete_hypercall_exit(struct kvm_vcpu *vcpu)
 	return kvm_skip_emulated_instruction(vcpu);
 }
 
+static int pkvm_kvm_io_bus_write_cached(struct kvm_vcpu *vcpu,
+					enum kvm_bus bus_idx, gpa_t addr,
+					int len, const void *val, int *cookie)
+{
+	int ret = kvm_io_bus_write_cookie(vcpu, bus_idx, addr, len, val, *cookie);
+
+	if (ret >= 0) {
+		*cookie = ret;
+		return 0;
+	}
+
+	return ret;
+}
+
 static int kvm_pkvm_hypercall(struct kvm_vcpu *vcpu)
 {
 	unsigned long val, nr;
@@ -10036,13 +10062,41 @@ static int kvm_pkvm_hypercall(struct kvm_vcpu *vcpu)
 	 */
 	switch (nr) {
 	case PKVM_GHC_IOREAD:
+		pkvm_fast_mmio_notify_account_ioread();
 		vcpu->mmio_is_write = 0;
 		ret = kvm_sev_es_mmio_read(vcpu, gpa, size,
 				&vcpu->arch.regs[VCPU_REGS_RAX]);
 		break;
 	case PKVM_GHC_IOWRITE:
+		if (pkvm_fast_mmio_notify_enabled() &&
+		    !kvm_io_bus_write(vcpu, KVM_FAST_MMIO_BUS, gpa, 0, NULL)) {
+			pkvm_fast_mmio_notify_account_iowrite(true, false);
+			ret = 1;
+			break;
+		}
 		vcpu->mmio_is_write = 1;
 		ret = kvm_sev_es_mmio_write(vcpu, gpa, size, &val);
+		pkvm_fast_mmio_notify_account_iowrite(false, ret == 0);
+		break;
+	case PKVM_GHC_VIRTIO_NOTIFY:
+		if (pkvm_fast_mmio_notify_enabled() &&
+		    !pkvm_kvm_io_bus_write_cached(vcpu, KVM_FAST_MMIO_BUS,
+						  gpa, 0, NULL,
+						  &vcpu->arch.pkvm_virtio_notify_fast_cookie)) {
+			pkvm_fast_mmio_notify_account_notify_hcall(true, false);
+			ret = 1;
+			break;
+		}
+		if (!pkvm_kvm_io_bus_write_cached(vcpu, KVM_MMIO_BUS, gpa,
+						  size, &val,
+						  &vcpu->arch.pkvm_virtio_notify_mmio_cookie)) {
+			pkvm_fast_mmio_notify_account_notify_hcall(false, false);
+			ret = 1;
+			break;
+		}
+		vcpu->mmio_is_write = 1;
+		ret = kvm_sev_es_mmio_write(vcpu, gpa, size, &val);
+		pkvm_fast_mmio_notify_account_notify_hcall(false, ret == 0);
 		break;
 	default:
 		ret = 1;
@@ -12325,6 +12379,8 @@ int kvm_arch_vcpu_create(struct kvm_vcpu *vcpu)
 	vcpu->arch.last_vmentry_cpu = -1;
 	vcpu->arch.regs_avail = ~0;
 	vcpu->arch.regs_dirty = ~0;
+	vcpu->arch.pkvm_virtio_notify_fast_cookie = -1;
+	vcpu->arch.pkvm_virtio_notify_mmio_cookie = -1;
 
 	kvm_gpc_init(&vcpu->arch.pv_time, vcpu->kvm);
 
@@ -12504,6 +12560,8 @@ void kvm_vcpu_reset(struct kvm_vcpu *vcpu, bool init_event)
 	kvm_update_dr7(vcpu);
 
 	vcpu->arch.cr2 = 0;
+	vcpu->arch.pkvm_virtio_notify_fast_cookie = -1;
+	vcpu->arch.pkvm_virtio_notify_mmio_cookie = -1;
 
 	kvm_make_request(KVM_REQ_EVENT, vcpu);
 	vcpu->arch.apf.msr_en_val = 0;
