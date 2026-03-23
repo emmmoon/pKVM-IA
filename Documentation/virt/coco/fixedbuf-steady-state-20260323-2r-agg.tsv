@@ -1,0 +1,7 @@
+scheme	job	n	avg_read_bw_kib	avg_read_iops	avg_backend_read_avg_ns	avg_execute_avg_ns	avg_chain_avg_ns	avg_hits	avg_misses	avg_hit_rate_pct	avg_guest_range_misses	avg_host_lookup_misses
+baseline	randread-4k	2	48420.00	12104.05	78159.00	78308.00	80943.50	0.00	0.00	0.00	0.00	0.00
+baseline	read-128k	2	716683.00	5598.05	175592.50	176076.50	179274.50	0.00	0.00	0.00	0.00	0.00
+register	randread-4k	2	349660.00	87414.08	496012.00	496158.00	497623.00	6199919.50	0.00	100.00	0.00	0.00
+register	read-128k	2	876132.00	6843.74	1978190.00	1979090.00	1989005.00	333885.50	0.00	100.00	0.00	0.00
+uring-only	randread-4k	2	361194.50	90297.62	480592.50	480715.00	481881.00	0.00	0.00	0.00	0.00	0.00
+uring-only	read-128k	2	828787.00	6473.86	2273391.50	2274298.50	2284594.00	0.00	0.00	0.00	0.00	0.00

@@ -1,0 +1,13 @@
+dir	rep	scheme	job	read_bw_kib	read_iops	backend_read_avg_ns	execute_avg_ns	chain_avg_ns	hits	misses	hit_rate_pct	guest_range_misses	host_lookup_misses
+out/results/phase0-fio/phase0-fio-20260322T163657Z-strict-20260323-r1-baseline-randread-4k	1	baseline	randread-4k	49864	12465.036830	75469	75601	78109	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T163825Z-strict-20260323-r1-uring-only-randread-4k	1	uring-only	randread-4k	356605	89150.230829	483677	483802	485026	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T163953Z-strict-20260323-r1-register-randread-4k	1	register	randread-4k	360005	90000.366661	486357	486493	487812	6357942	0	100	0	0
+out/results/phase0-fio/phase0-fio-20260322T164123Z-strict-20260323-r1-baseline-read-128k	1	baseline	read-128k	756331	5907.803545	166050	166495	169530	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T164251Z-strict-20260323-r1-uring-only-read-128k	1	uring-only	read-128k	878010	6858.409439	1948056	1948926	1958467	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T164419Z-strict-20260323-r1-register-read-128k	1	register	read-128k	863118	6742.064484	1996470	1997372	2007272	329935	0	100	0	0
+out/results/phase0-fio/phase0-fio-20260322T164548Z-strict-20260323-r2-baseline-randread-4k	2	baseline	randread-4k	46976	11743.059027	80849	81015	83778	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T164716Z-strict-20260323-r2-uring-only-randread-4k	2	uring-only	randread-4k	365784	91445.009250	477508	477628	478736	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T164845Z-strict-20260323-r2-register-randread-4k	2	register	randread-4k	339315	84827.794814	505667	505823	507434	6041897	0	100	0	0
+out/results/phase0-fio/phase0-fio-20260322T165015Z-strict-20260323-r2-baseline-read-128k	2	baseline	read-128k	677035	5288.306452	185135	185658	189019	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T165143Z-strict-20260323-r2-uring-only-read-128k	2	uring-only	read-128k	779564	6089.315470	2598727	2599671	2610721	0	0	0	0	0
+out/results/phase0-fio/phase0-fio-20260322T165311Z-strict-20260323-r2-register-read-128k	2	register	read-128k	889146	6945.423943	1959910	1960808	1970738	337836	0	100	0	0

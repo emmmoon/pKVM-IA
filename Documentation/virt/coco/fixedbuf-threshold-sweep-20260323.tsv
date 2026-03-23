@@ -1,0 +1,11 @@
+scheme	job	threshold_bytes	read_bw_kib	read_iops	backend_read_avg_ns	execute_avg_ns	chain_avg_ns	hits	hit_rate_pct	result_dir
+uring-only	randread-4k	na	336411	84101.731638	521944	522086	523472	0	0	out/results/phase0-fio/phase0-fio-20260323T092702Z-sweep-20260323T092702Z-uring-only-randread-4k
+register	randread-4k	32768	368718	92178.547024	471328	471447	472511	6552938	100	out/results/phase0-fio/phase0-fio-20260323T092830Z-sweep-20260323T092830Z-register-randread-4k
+register	randread-4k	65536	358044	89510.074832	491613	491743	492922	6400751	100	out/results/phase0-fio/phase0-fio-20260323T093000Z-sweep-20260323T093000Z-register-randread-4k
+register	randread-4k	131072	335419	83853.869102	510247	510413	511894	5984787	100	out/results/phase0-fio/phase0-fio-20260323T093130Z-sweep-20260323T093130Z-register-randread-4k
+register	randread-4k	1048576	362195	90547.963469	485053	485188	486392	6328325	100	out/results/phase0-fio/phase0-fio-20260323T093300Z-sweep-20260323T093300Z-register-randread-4k
+uring-only	read-128k	na	904286	7063.689385	1938508	1939356	1948661	0	0	out/results/phase0-fio/phase0-fio-20260323T093430Z-sweep-20260323T093430Z-uring-only-read-128k
+register	read-128k	32768	803870	6279.190270	2392332	2393245	2404002	6210	100	out/results/phase0-fio/phase0-fio-20260323T093557Z-sweep-20260323T093557Z-register-read-128k
+register	read-128k	65536	871634	6808.608852	1987383	1988270	1998060	810	100	out/results/phase0-fio/phase0-fio-20260323T093727Z-sweep-20260323T093727Z-register-read-128k
+register	read-128k	131072	878665	6863.537136	1957194	1958100	1967766	299096	100	out/results/phase0-fio/phase0-fio-20260323T093858Z-sweep-20260323T093858Z-register-read-128k
+register	read-128k	1048576	784207	6125.570624	2504911	2505853	2517016	323246	100	out/results/phase0-fio/phase0-fio-20260323T094028Z-sweep-20260323T094028Z-register-read-128k

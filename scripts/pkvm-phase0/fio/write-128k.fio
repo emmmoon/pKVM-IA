@@ -1,0 +1,16 @@
+[global]
+size=4G
+time_based=1
+runtime=60
+ramp_time=10
+group_reporting=1
+invalidate=1
+ioengine=io_uring
+direct=1
+numjobs=2
+iodepth=32
+filename=fio.dat
+
+[write128k]
+rw=write
+bs=128k
